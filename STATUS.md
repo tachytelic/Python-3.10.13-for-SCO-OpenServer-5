@@ -26,7 +26,7 @@ $ ./py_install/bin/python3 -c "import sys; print(sys.version, sys.platform)"
 | `ssl.OPENSSL_VERSION` | OpenSSL 3.5.0 8 Apr 2025 |
 | handshake with www.python.org | TLS 1.3, `TLS_AES_128_GCM_SHA256` |
 | CA certificates loaded | 145, from `/usr/local/ssl/cert.pem` |
-| `pip install` from PyPI | works |
+| `pip install` from PyPI | works: 20/20 `pip --version` runs, 5/5 install cycles |
 
 Verified again on **VM 101** (`sco-prox`, the Proxmox test guest), which has
 **no threads library installed** and a different OpenSSL, from the release
@@ -39,6 +39,11 @@ both linked statically, so the tarball needs nothing installed.
 |---|---|
 | `prebuilt/python-3.10.13-sco.tar.gz` | 58,769,646 bytes |
 | sha256 | `05aac6e0c29f75091f7e947ed8d2c9b7a3b3d391a19aa5251b3b79775768c4ce` |
+| release asset | downloaded back from `v1.0.0` and byte identical |
+
+The install procedure in `README.md` was then followed verbatim on VM 101,
+unpacking into `/usr/local/python-3.10.13`, and all three test scripts pass
+from there with the interpreter reached through `PATH`.
 
 See [TESTS.md](TESTS.md) for the stdlib test suite.
 
@@ -77,11 +82,30 @@ defines no `PTHREAD_RWLOCK_INITIALIZER`.
 | Module | Why | Fixable |
 |---|---|---|
 | `_ctypes` | No libffi for this platform. | Only by porting libffi, which means its i386 SysV closure assembly. |
-| `_posixshmem` | No `shm_open`. This is what stops `multiprocessing` working, as in 3.7. | No. |
+| `_posixshmem` | No `shm_open`, so no `multiprocessing.shared_memory`. | No. |
 | `_uuid` | No libuuid. `uuid` itself works. | Low value. |
 | `spwd` | SCO's `struct spwd` has none of `sp_warn`, `sp_inact`, `sp_expire`, `sp_flag`. | Probably, with a shim. Low value. |
 | `_tkinter`, `turtle`, `ossaudiodev` | No Tk, no OSS audio. | Not applicable. |
 | `msilib`, `msvcrt`, `nt`, `winreg`, `winsound` | Windows only. | Not applicable. |
+
+## multiprocessing
+
+Partly usable, and better than 3.7, which is worth recording because the 3.7
+port's README says `Process`, `Pool` and `Queue` all raise. On 3.10,
+measured on VM 101:
+
+- **`Process` and `Pipe` work.** A child forks, sends an object back over a
+  pipe and exits 0.
+- `Queue`, `SimpleQueue`, `Pool`, `Lock` and `Event` raise
+  `ImportError: This platform lacks a functioning sem_open implementation`,
+  which is CPython's own check.
+- `Value` and `Array` need `_ctypes`.
+- `Manager` fails because its server calls
+  `setsockopt(SOL_SOCKET, SO_REUSEADDR)` on an `AF_UNIX` socket and
+  OpenServer answers `EOPNOTSUPP`, errno 99.
+- `cpu_count()` raises and `os.cpu_count()` is `None`: OpenServer has
+  neither `_SC_NPROCESSORS_ONLN` nor `_SC_NPROCESSORS_CONF`, even on an SMP
+  kernel where `uname -X` reports `NumCPU = 2`.
 
 ## The patch
 

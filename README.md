@@ -48,9 +48,11 @@ different and much larger problem.
   `TLS_AES_128_GCM_SHA256`, 145 CA certificates load from the compiled-in
   bundle, and a deliberately mismatched hostname is refused.
 - **pip, over HTTPS, from PyPI.** `pip 23.0.1` is bundled and installs
-  packages from the real index.
-- **217 of 230 top-level standard library modules import.** Of the 13 that
-  do not, five are Windows only.
+  packages from the real index. Measured on a clean guest: 20 of 20
+  `pip --version` runs and 5 of 5 install-import-uninstall cycles.
+- **217 of 230 standard library modules import.** Of the 13 that do not,
+  five are Windows only. `t-modules.py` in this repository is what counts
+  them, from `sys.stdlib_module_names`.
 - **The 3.8, 3.9 and 3.10 language.** The `match` statement with literal,
   sequence, mapping and class patterns and guards; the walrus operator;
   positional-only parameters; `X | Y` union types; `dict` union; parenthesized
@@ -63,17 +65,30 @@ different and much larger problem.
 | Module | Why |
 |---|---|
 | `_ctypes`, `ctypes` | No libffi for this platform. Porting libffi means writing its i386 SysV closure assembly against SCO's assembler. |
-| `_posixshmem` | No `shm_open`. This is what stops `multiprocessing` being usable, as it did in 3.7. |
+| `_posixshmem` | No `shm_open`, so no `multiprocessing.shared_memory`. |
 | `_uuid` | No libuuid. `uuid` itself imports and works. |
 | `spwd` | SCO's `struct spwd` has none of `sp_warn`, `sp_inact`, `sp_expire`, `sp_flag`. |
 | `_tkinter`, `turtle` | No Tk. |
 | `ossaudiodev` | No OSS audio device. |
 | `msilib`, `msvcrt`, `nt`, `winreg`, `winsound` | Windows only. |
 
-`multiprocessing` imports, but `Process`, `Pool` and `Queue` all raise
-`ImportError: This platform lacks a functioning sem_open implementation`.
-That is CPython's own check. Use `threading` or `concurrent.futures`
-instead; both work.
+### multiprocessing, in detail
+
+`multiprocessing` is partly usable, which is better than it was in 3.7.
+
+| | |
+|---|---|
+| `Process` | **works.** A child forks, runs and exits 0. |
+| `Pipe` | **works**, including sending objects to a `Process`. |
+| `Queue`, `SimpleQueue`, `Pool`, `Lock`, `Event` | `ImportError: This platform lacks a functioning sem_open implementation`. CPython's own check; there is no `sem_open` here. |
+| `Value`, `Array` | need `_ctypes`, which is not built. |
+| `Manager` | fails. Its server calls `setsockopt(SOL_SOCKET, SO_REUSEADDR)` on an `AF_UNIX` socket, and OpenServer answers `EOPNOTSUPP`, errno 99. |
+| `cpu_count()` | `NotImplementedError`, and `os.cpu_count()` is `None`. OpenServer has neither `_SC_NPROCESSORS_ONLN` nor `_SC_NPROCESSORS_CONF`, even on an SMP kernel where `uname -X` reports `NumCPU = 2`. |
+
+So `Process` plus `Pipe` is a working pattern. Anything that needs a shared
+semaphore is not. For most work `threading` and
+`concurrent.futures.ThreadPoolExecutor` are the better answer here anyway,
+and both work.
 
 ## Install
 
@@ -189,6 +204,7 @@ P=/usr/local/python-3.10.13/bin/python3
 $P -u t-threads.py     # threads, locks, queues, blocking I/O
 $P -u t-ssl.py          # hashlib, a real handshake, certificate checking
 $P -u t-310.py          # 3.8 to 3.10 language features, sqlite3, strftime
+$P t-modules.py         # which stdlib modules import
 ```
 
 `t-ssl.py` needs the box to be able to reach `www.python.org` over HTTPS.
@@ -388,6 +404,7 @@ openssl-threads/                     the OpenSSL 3.5.0 threads prerequisite
 t-threads.py                         threads, locks, queues, blocking I/O
 t-ssl.py                             hashlib, handshake, certificate checks
 t-310.py                             language features, sqlite3, strftime
+t-modules.py                         which stdlib modules import
 TESTS.md                             stdlib test suite results
 STATUS.md                            build state and what is missing
 prebuilt/                            the shipped tarball

@@ -5,7 +5,8 @@ Copyright (c) 2026 Paul
 This license covers the build scripts (build.sh and
 openssl-threads/build.sh), the patches (patches/ and
 openssl-threads/patches/), openssl-threads/sco-compat.h, and the test
-scripts (t-threads.py, t-ssl.py, t-310.py) in this repository.
+scripts (t-threads.py, t-ssl.py, t-310.py, t-modules.py) in this
+repository.
 Python itself, and the prebuilt python-3.10.13-sco.tar.gz binary built from Python 3.10.13 with
 these patches applied, are licensed separately under the Python Software
 Foundation License: see https://docs.python.org/3.10/license.html.
