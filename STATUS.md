@@ -27,6 +27,7 @@ $ ./py_install/bin/python3 -c "import sys; print(sys.version, sys.platform)"
 | handshake with www.python.org | TLS 1.3, `TLS_AES_128_GCM_SHA256` |
 | CA certificates loaded | 145, from `/usr/local/ssl/cert.pem` |
 | `pip install` from PyPI | works: 20/20 `pip --version` runs, 5/5 install cycles |
+| CPython's own stdlib suite | 324 of 424 modules pass; see [TESTS.md](TESTS.md) |
 
 Verified again on **VM 101** (`sco-prox`, the Proxmox test guest), which has
 **no threads library installed** and a different OpenSSL, from the release
