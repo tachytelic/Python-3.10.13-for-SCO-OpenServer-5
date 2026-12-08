@@ -1,0 +1,8 @@
+# Unpacked source and build output, both regenerable.
+work/
+py_install/
+Python-*.tgz
+openssl-*.tar.gz
+
+# The prebuilt tarball is 50 MB and ships through GitHub Releases, not git.
+prebuilt/*.tar.gz

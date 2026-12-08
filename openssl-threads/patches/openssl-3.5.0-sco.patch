@@ -1,0 +1,244 @@
+--- a/crypto/ec/curve448/curve448.c
++++ b/crypto/ec/curve448/curve448.c
+@@ -41,7 +41,7 @@
+ /* Inverse. */
+ static void gf_invert(gf y, const gf x, int assert_nonzero)
+ {
+-    mask_t ret;
++    c448_mask_t ret;
+     gf t1, t2;
+ 
+     ossl_gf_sqr(t1, x);              /* o^2 */
+@@ -89,7 +89,7 @@
+ }
+ 
+ /* Operations on [p]niels */
+-static ossl_inline void cond_neg_niels(niels_t n, mask_t neg)
++static ossl_inline void cond_neg_niels(niels_t n, c448_mask_t neg)
+ {
+     gf_cond_swap(n->a, n->b, neg);
+     gf_cond_neg(n->c, neg);
+@@ -189,7 +189,7 @@
+ ossl_curve448_point_eq(const curve448_point_t p,
+                        const curve448_point_t q)
+ {
+-    mask_t succ;
++    c448_mask_t succ;
+     gf a, b;
+ 
+     /* equality mod 2-torsion compares x/y */
+@@ -203,7 +203,7 @@
+ c448_bool_t
+ ossl_curve448_point_valid(const curve448_point_t p)
+ {
+-    mask_t out;
++    c448_mask_t out;
+     gf a, b, c;
+ 
+     ossl_gf_mul(a, p->x, p->y);
+@@ -247,7 +247,7 @@
+ 
+         for (j = 0; j < n; j++) {
+             int tab = 0;
+-            mask_t invert;
++            c448_mask_t invert;
+ 
+             for (k = 0; k < t; k++) {
+                 unsigned int bit = (i - 1) + s * (k + j * t);
+@@ -330,8 +330,8 @@
+                                 const uint8_t enc[EDDSA_448_PUBLIC_BYTES])
+ {
+     uint8_t enc2[EDDSA_448_PUBLIC_BYTES];
+-    mask_t low;
+-    mask_t succ;
++    c448_mask_t low;
++    c448_mask_t succ;
+ 
+     memcpy(enc2, enc, sizeof(enc2));
+ 
+@@ -390,8 +390,8 @@
+ {
+     gf x1, x2, z2, x3, z3, t1, t2;
+     int t;
+-    mask_t swap = 0;
+-    mask_t nz;
++    c448_mask_t swap = 0;
++    c448_mask_t nz;
+ 
+     (void)gf_deserialize(x1, base, 1, 0);
+     gf_copy(x2, ONE);
+@@ -401,7 +401,7 @@
+ 
+     for (t = X_PRIVATE_BITS - 1; t >= 0; t--) {
+         uint8_t sb = scalar[t / 8];
+-        mask_t k_t;
++        c448_mask_t k_t;
+ 
+         /* Scalar conditioning */
+         if (t / 8 == 0)
+--- a/crypto/ec/curve448/f_generic.c
++++ b/crypto/ec/curve448/f_generic.c
+@@ -43,7 +43,7 @@
+ }
+ 
+ /* Return high bit of x = low bit of 2x mod p */
+-mask_t gf_hibit(const gf x)
++c448_mask_t gf_hibit(const gf x)
+ {
+     gf y;
+ 
+@@ -53,7 +53,7 @@
+ }
+ 
+ /* Return high bit of x = low bit of 2x mod p */
+-mask_t gf_lobit(const gf x)
++c448_mask_t gf_lobit(const gf x)
+ {
+     gf y;
+ 
+@@ -63,7 +63,7 @@
+ }
+ 
+ /* Deserialize from wire format; return -1 on success and 0 on failure. */
+-mask_t gf_deserialize(gf x, const uint8_t serial[SER_BYTES], int with_hibit,
++c448_mask_t gf_deserialize(gf x, const uint8_t serial[SER_BYTES], int with_hibit,
+                       uint8_t hi_nmask)
+ {
+     unsigned int j = 0, fill = 0;
+@@ -71,7 +71,7 @@
+     dsword_t scarry = 0;
+     const unsigned nbytes = with_hibit ? X_SER_BYTES : SER_BYTES;
+     unsigned int i;
+-    mask_t succ;
++    c448_mask_t succ;
+ 
+     for (i = 0; i < NLIMBS; i++) {
+         while (fill < LIMB_PLACE_VALUE(LIMBPERM(i)) && j < nbytes) {
+@@ -92,7 +92,7 @@
+             (scarry + x->limb[LIMBPERM(i)] -
+              MODULUS->limb[LIMBPERM(i)]) >> (8 * sizeof(word_t));
+     }
+-    succ = with_hibit ? 0 - (mask_t) 1 : ~gf_hibit(x);
++    succ = with_hibit ? 0 - (c448_mask_t) 1 : ~gf_hibit(x);
+     return succ & word_is_zero((word_t)buffer) & ~word_is_zero((word_t)scarry);
+ }
+ 
+@@ -154,10 +154,10 @@
+ }
+ 
+ /* Compare a==b */
+-mask_t gf_eq(const gf a, const gf b)
++c448_mask_t gf_eq(const gf a, const gf b)
+ {
+     gf c;
+-    mask_t ret = 0;
++    c448_mask_t ret = 0;
+     unsigned int i;
+ 
+     gf_sub(c, a, b);
+@@ -169,7 +169,7 @@
+     return word_is_zero(ret);
+ }
+ 
+-mask_t gf_isr(gf a, const gf x)
++c448_mask_t gf_isr(gf a, const gf x)
+ {
+     gf L0, L1, L2;
+ 
+--- a/crypto/ec/curve448/field.h
++++ b/crypto/ec/curve448/field.h
+@@ -57,13 +57,13 @@
+ void ossl_gf_mul(gf_s * RESTRICT out, const gf a, const gf b);
+ void ossl_gf_mulw_unsigned(gf_s * RESTRICT out, const gf a, uint32_t b);
+ void ossl_gf_sqr(gf_s * RESTRICT out, const gf a);
+-mask_t gf_isr(gf a, const gf x); /** a^2 x = 1, QNR, or 0 if x=0.  Return true if successful */
+-mask_t gf_eq(const gf x, const gf y);
+-mask_t gf_lobit(const gf x);
+-mask_t gf_hibit(const gf x);
++c448_mask_t gf_isr(gf a, const gf x); /** a^2 x = 1, QNR, or 0 if x=0.  Return true if successful */
++c448_mask_t gf_eq(const gf x, const gf y);
++c448_mask_t gf_lobit(const gf x);
++c448_mask_t gf_hibit(const gf x);
+ 
+ void gf_serialize(uint8_t serial[SER_BYTES], const gf x, int with_highbit);
+-mask_t gf_deserialize(gf x, const uint8_t serial[SER_BYTES], int with_hibit,
++c448_mask_t gf_deserialize(gf x, const uint8_t serial[SER_BYTES], int with_hibit,
+                       uint8_t hi_nmask);
+ 
+ 
+@@ -130,7 +130,7 @@
+ }
+ 
+ /* Constant time, x = is_z ? z : y */
+-static ossl_inline void gf_cond_sel(gf x, const gf y, const gf z, mask_t is_z)
++static ossl_inline void gf_cond_sel(gf x, const gf y, const gf z, c448_mask_t is_z)
+ {
+     size_t i;
+ 
+@@ -147,7 +147,7 @@
+ }
+ 
+ /* Constant time, if (neg) x=-x; */
+-static ossl_inline void gf_cond_neg(gf x, mask_t neg)
++static ossl_inline void gf_cond_neg(gf x, c448_mask_t neg)
+ {
+     gf y;
+ 
+@@ -156,7 +156,7 @@
+ }
+ 
+ /* Constant time, if (swap) (x,y) = (y,x); */
+-static ossl_inline void gf_cond_swap(gf x, gf_s * RESTRICT y, mask_t swap)
++static ossl_inline void gf_cond_swap(gf x, gf_s * RESTRICT y, c448_mask_t swap)
+ {
+     size_t i;
+ 
+--- a/crypto/ec/curve448/word.h
++++ b/crypto/ec/curve448/word.h
+@@ -26,13 +26,13 @@
+ # endif
+ 
+ # if (ARCH_WORD_BITS == 64)
+-typedef uint64_t word_t, mask_t;
++typedef uint64_t word_t, c448_mask_t;
+ typedef uint128_t dword_t;
+ typedef int32_t hsword_t;
+ typedef int64_t sword_t;
+ typedef int128_t dsword_t;
+ # elif (ARCH_WORD_BITS == 32)
+-typedef uint32_t word_t, mask_t;
++typedef uint32_t word_t, c448_mask_t;
+ typedef uint64_t dword_t;
+ typedef int16_t hsword_t;
+ typedef int32_t sword_t;
+@@ -56,24 +56,24 @@
+ /*
+  * The plan on booleans: The external interface uses c448_bool_t, but this
+  * might be a different size than our particular arch's word_t (and thus
+- * mask_t).  Also, the caller isn't guaranteed to pass it as nonzero.  So
++ * c448_mask_t).  Also, the caller isn't guaranteed to pass it as nonzero.  So
+  * bool_to_mask converts word sizes and checks nonzero. On the flip side,
+- * mask_t is always -1 or 0, but it might be a different size than
++ * c448_mask_t is always -1 or 0, but it might be a different size than
+  * c448_bool_t. On the third hand, we have success vs boolean types, but
+  * that's handled in common.h: it converts between c448_bool_t and
+  * c448_error_t.
+  */
+-static ossl_inline c448_bool_t mask_to_bool(mask_t m)
++static ossl_inline c448_bool_t mask_to_bool(c448_mask_t m)
+ {
+     return (c448_sword_t)(sword_t)m;
+ }
+ 
+-static ossl_inline mask_t bool_to_mask(c448_bool_t m)
++static ossl_inline c448_mask_t bool_to_mask(c448_bool_t m)
+ {
+     /* On most arches this will be optimized to a simple cast. */
+-    mask_t ret = 0;
++    c448_mask_t ret = 0;
+     unsigned int i;
+-    unsigned int limit = sizeof(c448_bool_t) / sizeof(mask_t);
++    unsigned int limit = sizeof(c448_bool_t) / sizeof(c448_mask_t);
+ 
+     if (limit < 1)
+         limit = 1;
