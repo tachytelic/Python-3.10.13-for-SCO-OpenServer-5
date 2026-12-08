@@ -107,10 +107,6 @@ Spell out `/usr/local/bin/curl`. A bare `curl` on a stock box is
 OpenServer's own 7.15.x against OpenSSL 0.9.7g, which cannot verify a
 current GitHub certificate and exits 60.
 
-While this repository is private that release URL does not resolve for an
-anonymous client. Build from source with `build.sh`, or copy the tarball
-across by hand, until it is published.
-
 Nothing is placed on the default `PATH`, and no stock tool is displaced. Add
 it yourself if you want it:
 
