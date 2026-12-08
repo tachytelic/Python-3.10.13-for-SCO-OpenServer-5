@@ -220,7 +220,11 @@ mv pyconfig.h.new pyconfig.h
 sed "s|-std=c99|-std=gnu99|g" Makefile > Makefile.new
 mv Makefile.new Makefile
 
-# 5. Declare the POSIX clocks.  OpenServer's libc has none of them; FSU
+# 5 and 6. Append three corrections to the end of pyconfig.h: SIZE_MAX,
+#    the POSIX clock declarations and THREAD_STACK_SIZE.  Each carries its
+#    own explanation in the appended text below.
+#
+#    On the clocks: OpenServer's libc has none of them; FSU
 #    pthreads supplies clock_gettime and clock_getres, both over
 #    gettimeofday.  Its declarations live in
 #    <pthread/types.h> and <pthread/signal.h>, which the interpreter's timing
@@ -235,6 +239,24 @@ else
     BEFORE_END=`expr $END_LINE - 1`
     head -$BEFORE_END pyconfig.h > pyconfig.h.new
     cat >> pyconfig.h.new <<'EOF'
+
+/* SCO's <stdint.h> defines SIZE_MAX as INT32_MAX, the signed maximum,
+ * although size_t here is a 32-bit unsigned type whose real maximum is
+ * 0xffffffff.  Most of CPython's uses are overflow guards, where too small
+ * a value is merely conservative, but Modules/_pickle.c uses SIZE_MAX as
+ * the wraparound sentinel of a size_t loop counter:
+ *     for (size_t i = new_memo_size - 1; i != SIZE_MAX; i--)
+ * which never terminates at 0 and runs off the end of the array.  So
+ *     Unpickler(...).memo = {-1: None}
+ * segfaults instead of raising ValueError.  Correct it once here rather
+ * than per module.  UINT32_MAX is used rather than (size_t)-1 because
+ * several headers test SIZE_MAX inside #if, where a cast is not valid and
+ * would silently evaluate to -1. */
+#include <stdint.h>
+#if defined(SIZE_MAX) && SIZE_MAX == INT32_MAX
+#undef SIZE_MAX
+#define SIZE_MAX UINT32_MAX
+#endif
 
 /* POSIX clocks, supplied by FSU pthreads.  See build.sh. */
 #ifndef _SCO_CLOCK_DECLS

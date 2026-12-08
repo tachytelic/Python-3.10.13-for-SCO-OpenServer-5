@@ -37,8 +37,8 @@ both linked statically, so the tarball needs nothing installed.
 
 | Artifact | |
 |---|---|
-| `prebuilt/python-3.10.13-sco.tar.gz` | 58,769,646 bytes |
-| sha256 | `05aac6e0c29f75091f7e947ed8d2c9b7a3b3d391a19aa5251b3b79775768c4ce` |
+| `prebuilt/python-3.10.13-sco.tar.gz` | 58,769,532 bytes |
+| sha256 | `5d39b7572591362b27a482e3785923b33311ad92dddc533602b785553dc969c0` |
 | release asset | downloaded back from `v1.0.0` and byte identical |
 
 The install procedure in `README.md` was then followed verbatim on VM 101,
@@ -160,6 +160,27 @@ over 22 formats and four `tm` variants. `build.sh` undefines
 so the published 3.7.17 port has this defect.** The same will be true of the
 3.6 and 3.4 ports. Fixing them is a one-line `build.sh` change plus a
 rebuild and a new release asset.
+
+**A second addition: `SIZE_MAX` is corrected for the whole build.** SCO's
+`<stdint.h>` defines `SIZE_MAX` as `INT32_MAX`, half the real maximum of a
+32-bit `size_t`. The 3.7 patch corrected it inside libmpdec only, because
+that is where it was first noticed, and most of CPython's other uses are
+overflow guards where too small a value is merely conservative.
+`Modules/_pickle.c` is not one of them: it uses `SIZE_MAX` as the
+wraparound sentinel of a `size_t` loop counter,
+
+    for (size_t i = new_memo_size - 1; i != SIZE_MAX; i--)
+
+which with the wrong value never terminates at 0 and runs off the start of
+the array, so `pickle.Unpickler(f).memo = {-1: None}` segfaults where it
+should raise `ValueError`. `build.sh` now appends the correction to
+`pyconfig.h`, which every translation unit sees, rather than patching each
+module that trips over it. `UINT32_MAX` is used rather than `(size_t)-1`
+because several headers test `SIZE_MAX` inside `#if`, where a cast is not
+valid and would silently evaluate to -1: `Modules/_lzmamodule.c` has
+`#if OUTPUT_BUFFER_MAX_BLOCK_SIZE > SIZE_MAX` with an `#error` behind it.
+The libmpdec hunk stays in the patch and is now a no-op, since its own
+`SIZE_MAX == INT32_MAX` test no longer fires.
 
 ## Where things are
 

@@ -302,7 +302,9 @@ Carried over:
   module's OpenSSL, which is seeded from PRNGD.
 - `Modules/_decimal/libmpdec/mpdecimal.h`: OpenServer's `<stdint.h>`
   defines `SIZE_MAX` as `INT32_MAX`, half its real value, which makes
-  libmpdec reject the platform as having an impossible word size.
+  libmpdec reject the platform as having an impossible word size. This
+  hunk is now redundant, because `build.sh` corrects `SIZE_MAX` for the
+  whole build, and it is kept only so the patch still applies on its own.
 
 New in this port, both in `Modules/posixmodule.c`:
 
@@ -323,7 +325,7 @@ New in this port, both in `Modules/posixmodule.c`:
 
 ### What the build script does after configure
 
-Five edits to `pyconfig.h` and the `Makefile`. None can be expressed as a
+Six edits to `pyconfig.h` and the `Makefile`. None can be expressed as a
 configure argument.
 
 1. **Undefine `HAVE_KQUEUE`.** Something on the box provides a
@@ -337,7 +339,17 @@ configure argument.
 3. **Undefine `HAVE_WCSFTIME`.** See below.
 4. **Replace `-std=c99` with `-std=gnu99`.** Strict C99 hides POSIX
    declarations such as `struct sigaction` in SCO's headers.
-5. **Declare the POSIX clocks, and set `THREAD_STACK_SIZE` to 1 MiB.** FSU
+5. **Correct `SIZE_MAX`.** SCO's `<stdint.h>` defines it as `INT32_MAX`,
+   half the real maximum of a 32-bit `size_t`. Most of CPython's uses are
+   overflow guards, where too small a value is only conservative, but
+   `Modules/_pickle.c` uses `SIZE_MAX` as the wraparound sentinel of a
+   `size_t` loop counter, so the loop never terminates at 0 and runs off the
+   end of an array: `Unpickler(...).memo = {-1: None}` segfaults instead of
+   raising `ValueError`. Corrected once in `pyconfig.h` rather than per
+   module, with `UINT32_MAX` rather than `(size_t)-1` because several
+   headers test `SIZE_MAX` inside `#if`, where a cast is not valid and would
+   silently evaluate to -1.
+6. **Declare the POSIX clocks, and set `THREAD_STACK_SIZE` to 1 MiB.** FSU
    supplies `clock_gettime` and `clock_getres`, but declares them in headers
    the interpreter's timing code does not include. FSU's default thread
    stack is 12,288 bytes, about twenty five frames of the evaluation loop:
